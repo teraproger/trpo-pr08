@@ -2,27 +2,33 @@
 
 declare(strict_types=1);
 
+use App\Controller\CatalogController;
+use App\Controller\ErrorController;
+use App\Controller\HomeController;
 use App\Core\Router;
 use App\Core\View;
-use App\Model\PageRepository;
+use App\Repository\CategoryRepository;
+use App\Repository\PageRepository;
+use App\Repository\ProductRepository;
 
 $root = dirname(__DIR__);
+require $root . '/src/autoload.php';
 
-// Простая автозагрузка классов: App\Core\Router -> src/Core/Router.php
-spl_autoload_register(function (string $class) use ($root): void {
-    $prefix = 'App\\';
-    if (strncmp($class, $prefix, strlen($prefix)) !== 0) {
-        return;
-    }
-    $path = $root . '/src/' . str_replace('\\', '/', substr($class, strlen($prefix))) . '.php';
-    if (is_file($path)) {
-        require $path;
-    }
-});
+$pages = new PageRepository($root . '/data/pages.json');
+$products = new ProductRepository($root . '/data/products.json');
+$categories = new CategoryRepository($root . '/data/categories.json');
 
 $view = new View($root . '/views');
-$pages = new PageRepository($root . '/data/pages.json');
-$router = Router::fromCsv($root . '/data/routes.csv', $view, $pages);
+$view->share('storeName', $pages->get()['store_name']);
+
+// Каждому контроллеру передаём только те зависимости, которые ему нужны.
+$factories = [
+    'HomeController' => fn () => new HomeController($view, $pages),
+    'CatalogController' => fn () => new CatalogController($view, $products, $categories),
+    'ErrorController' => fn () => new ErrorController($view),
+];
+
+$router = Router::fromCsv($root . '/data/routes.csv', $factories);
 
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 $path = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';

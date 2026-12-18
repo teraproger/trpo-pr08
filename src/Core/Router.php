@@ -4,25 +4,26 @@ declare(strict_types=1);
 
 namespace App\Core;
 
-use App\Controller\ErrorController;
-use App\Model\PageRepository;
-
 /**
  * Сопоставляет метод и путь с парой «контроллер — действие».
- * HTML не формирует: это делает контроллер через View.
+ * Контроллеры создаются через фабрики, которые передаются в конструктор.
+ * HTML Router не формирует.
  */
 final class Router
 {
-    /** @var array<string, array{0: string, 1: string}> ключ: "GET /catalog" */
+    /** @var array<int, array{0: string, 1: string, 2: string, 3: string}> метод, regex, контроллер, действие */
     private array $routes = [];
 
-    public function __construct(private View $view, private PageRepository $pages)
+    /**
+     * @param array<string, callable> $factories имя контроллера => функция, создающая объект
+     */
+    public function __construct(private array $factories)
     {
     }
 
-    public static function fromCsv(string $file, View $view, PageRepository $pages): self
+    public static function fromCsv(string $file, array $factories): self
     {
-        $router = new self($view, $pages);
+        $router = new self($factories);
 
         $lines = file($file, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
         if ($lines === false) {
@@ -45,28 +46,36 @@ final class Router
         return $router;
     }
 
+    /** Путь может содержать параметры вида /product/{id}. */
     public function add(string $method, string $path, string $controller, string $action): void
     {
-        $this->routes[strtoupper($method) . ' ' . $path] = [$controller, $action];
+        $regex = '#^' . preg_replace('#\{(\w+)\}#', '(?P<$1>[^/]+)', $path) . '$#';
+        $this->routes[] = [strtoupper($method), $regex, $controller, $action];
     }
 
     public function dispatch(string $method, string $path): void
     {
-        $key = strtoupper($method) . ' ' . $path;
+        foreach ($this->routes as [$routeMethod, $regex, $controller, $action]) {
+            if ($routeMethod !== strtoupper($method) || !preg_match($regex, $path, $matches)) {
+                continue;
+            }
 
-        if (!isset($this->routes[$key])) {
-            (new ErrorController($this->view, $this->pages))->notFound();
-            return;
+            $params = [];
+            foreach ($matches as $key => $value) {
+                if (is_string($key)) {
+                    $params[] = $value;
+                }
+            }
+
+            if (isset($this->factories[$controller])) {
+                $object = ($this->factories[$controller])();
+                if (method_exists($object, $action)) {
+                    $object->$action(...$params);
+                    return;
+                }
+            }
         }
 
-        [$controller, $action] = $this->routes[$key];
-        $class = 'App\\Controller\\' . $controller;
-
-        if (!class_exists($class) || !method_exists($class, $action)) {
-            (new ErrorController($this->view, $this->pages))->notFound();
-            return;
-        }
-
-        (new $class($this->view, $this->pages))->$action();
+        ($this->factories['ErrorController'])()->notFound();
     }
 }

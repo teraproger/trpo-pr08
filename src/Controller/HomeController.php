@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Controller;
 
 use App\Core\View;
-use App\Model\PageRepository;
+use App\Repository\PageRepository;
 
 final class HomeController
 {
@@ -19,7 +19,6 @@ final class HomeController
 
         $this->view->render('home', [
             'title' => 'Главная',
-            'storeName' => $page['store_name'],
             'tagline' => $page['tagline'],
             'benefits' => $page['benefits'],
         ]);
@@ -31,7 +30,6 @@ final class HomeController
 
         $this->view->render('about', [
             'title' => 'О магазине',
-            'storeName' => $page['store_name'],
             'tagline' => $page['tagline'],
         ]);
     }
