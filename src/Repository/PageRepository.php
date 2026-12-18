@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Model;
+namespace App\Repository;
 
 /**
  * Читает данные страниц из data/pages.json.
